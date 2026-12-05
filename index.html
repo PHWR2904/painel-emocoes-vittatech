@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#4f46e5">
+<title>Painel de Emoções Corporativo - VittaTech</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.7.4/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  if (window.tailwind) {
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'] }
+        }
+      }
+    };
+  }
+</script>
+
+<style>
+  html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+  body {
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+
+    /* ---- Tema do turno: CHEGANDO = azul/verde ---- */
+    --t1: #2563eb;
+    --t2: #10b981;
+    --t-fg: #1d4ed8;
+    --t-bg: rgba(37,99,235,.10);
+    --t-soft: rgba(37,99,235,.30);
+    --t-glow: rgba(16,185,129,.50);
+    --t-shadow: rgba(37,99,235,.55);
+    --t-grad: linear-gradient(135deg, #2563eb, #10b981);
+    --blob1: #bfdbfe; --blob2: #a7f3d0;
+  }
+  /* ---- SAINDO = índigo/âmbar ---- */
+  body[data-turno="saida"] {
+    --t1: #4f46e5;
+    --t2: #f59e0b;
+    --t-fg: #4338ca;
+    --t-bg: rgba(79,70,229,.10);
+    --t-soft: rgba(79,70,229,.30);
+    --t-glow: rgba(245,158,11,.55);
+    --t-shadow: rgba(79,70,229,.55);
+    --t-grad: linear-gradient(120deg, #4338ca 0%, #4f46e5 35%, #d97706 100%);
+    --blob1: #c7d2fe; --blob2: #fde68a;
+  }
+
+  /* Fundo decorativo */
+  .decor { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .decor::before, .decor::after {
+    content: ''; position: absolute; width: 38rem; height: 38rem; border-radius: 9999px;
+    filter: blur(90px); opacity: .55; transition: background .6s ease;
+  }
+  .decor::before { top: -14rem; left: -12rem; background: var(--blob1); }
+  .decor::after  { bottom: -16rem; right: -12rem; background: var(--blob2); }
+
+  /* ---------- Seletor de turno (pílula) ---------- */
+  .turno {
+    position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 4px;
+    border-radius: 9999px; background: #fff; max-width: 100%;
+    box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 0 0 1px #e2e8f0;
+  }
+  .turno-ind {
+    position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px);
+    border-radius: 9999px; background: var(--t-grad);
+    box-shadow: 0 8px 18px -8px var(--t-shadow);
+    transition: transform .35s cubic-bezier(.4,0,.2,1), box-shadow .35s ease;
+  }
+  .turno[data-turno="saida"] .turno-ind { transform: translateX(100%); }
+  .turno-btn {
+    position: relative; z-index: 1; min-height: 3rem; padding: .5rem 1.5rem; border-radius: 9999px;
+    font-weight: 600; font-size: 1rem; color: #475569; white-space: nowrap; cursor: pointer;
+    transition: color .25s ease;
+  }
+  .turno-btn[aria-pressed="true"] { color: #fff; }
+  .turno-btn:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+  @media (max-width: 440px) { .turno-btn { padding: .5rem .85rem; font-size: .85rem; } }
+
+  /* ---------- Cabeçalho com destaque do turno ---------- */
+  .turno-barra { position: fixed; top: 0; left: 0; right: 0; height: 5px; z-index: 20; background: var(--t-grad); }
+  .logo-mark { background: var(--t-grad); box-shadow: 0 10px 20px -10px var(--t-shadow); }
+  .marca-sub { color: var(--t-fg); }
+  .turno-chip {
+    display: inline-flex; align-items: center; gap: .5rem; padding: .42rem .9rem; border-radius: 9999px;
+    background: var(--t-bg); color: var(--t-fg); font-size: .8rem; font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--t-soft); white-space: nowrap;
+  }
+  .turno-chip i { width: .55rem; height: .55rem; border-radius: 9999px; background: var(--t2); box-shadow: 0 0 0 3px var(--t-bg); }
+  @media (max-width: 400px) {
+    .turno-chip { padding: .35rem .7rem; font-size: .72rem; }
+  }
+
+  /* ---------- Grade de cards ---------- */
+  .emo-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: .875rem; }
+  @media (min-width: 640px) { .emo-grid { gap: 1rem; } }
+  .emo-item { flex: 0 0 calc((100% - .875rem) / 2); min-width: 0; }
+  @media (min-width: 768px)  { .emo-item { flex-basis: calc((100% - 2rem) / 3); } }
+  @media (min-width: 1100px) { .emo-item { flex-basis: calc((100% - 4rem) / 5); } }
+
+  .emo-card {
+    --accent: #6366f1; --accent-soft: #eef2ff;
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .85rem; width: 100%; min-height: 12.75rem; padding: 2rem .75rem 1.25rem;
+    border-radius: 1.5rem; background: #fff; border: 2px solid var(--t-soft);
+    box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 10px 24px -14px rgba(15,23,42,.18);
+    cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+  @media (min-width: 640px) {
+    .emo-card { min-height: 15rem; padding: 2.25rem 1rem 1.5rem; border-radius: 1.75rem; gap: 1rem; }
+  }
+  .emo-card:active { transform: scale(.97); border-color: var(--t1);
+    box-shadow: 0 0 0 4px var(--t-bg), 0 14px 28px -14px var(--t-glow); }
+  .emo-card:focus-visible { outline: 4px solid var(--t1); outline-offset: 3px; }
+  @media (hover: hover) {
+    .emo-card:hover { transform: translateY(-5px); border-color: var(--t1);
+      box-shadow: 0 2px 4px rgba(15,23,42,.05), 0 22px 36px -16px var(--t-glow); }
+    .emo-card:hover .emo-emoji { transform: scale(1.12) rotate(-5deg); }
+  }
+  .emo-emoji-wrap {
+    display: grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 9999px;
+    background: var(--accent-soft);
+  }
+  .emo-emoji { font-size: 3rem; line-height: 1; transition: transform .25s ease; }
+  @media (min-width: 640px) {
+    .emo-emoji-wrap { width: 6.75rem; height: 6.75rem; }
+    .emo-emoji { font-size: 3.75rem; }
+  }
+  .emo-label { font-size: .95rem; font-weight: 700; color: #1e293b; text-align: center; line-height: 1.25; text-wrap: balance; }
+  @media (min-width: 640px) { .emo-label { font-size: 1.05rem; } }
+  .emo-badge {
+    position: absolute; top: .75rem; right: .75rem; min-width: 2.15rem; height: 2.15rem; padding: 0 .55rem;
+    display: flex; align-items: center; justify-content: center; border-radius: 9999px;
+    background: var(--accent); color: #fff; font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums;
+    box-shadow: 0 6px 14px -6px var(--accent);
+  }
+  @media (min-width: 640px) {
+    .emo-badge { top: .875rem; right: .875rem; min-width: 2.375rem; height: 2.375rem; padding: 0 .65rem; font-size: 1rem; }
+  }
+  .emo-badge.bump { animation: bump .45s ease; }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.45); } 100% { transform: scale(1); } }
+
+  /* ---------- Reconhecimento facial (Teachable Machine) ---------- */
+  #webcam-container {
+    position: relative; width: 100%; max-width: 24rem; aspect-ratio: 1 / 1; margin-inline: auto;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    border-radius: 1.25rem; background: #0f172a;
+  }
+  #webcam-container:empty::before { content: '📷  Câmera desativada'; color: #94a3b8; font-size: .9rem; }
+  #webcam-container video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #label-container { display: grid; gap: .5rem; max-width: 24rem; margin-inline: auto; }
+  #label-container:empty::before { content: 'Os resultados da análise aparecerão aqui.'; color: #94a3b8; font-size: .875rem; text-align: center; }
+  #label-container > div {
+    padding: .55rem .9rem; border-radius: .75rem; background: #fff; border: 1px solid #e2e8f0;
+    font-size: .9rem; color: #334155;
+  }
+  .tm-prob-row { padding: .42rem .65rem !important; }
+  .tm-prob-head { display: flex; justify-content: space-between; gap: .75rem; margin-bottom: .3rem; font-size: .78rem; }
+  .tm-prob-track { height: .42rem; overflow: hidden; border-radius: 9999px; background: #e2e8f0; }
+  .tm-prob-fill { height: 100%; width: 0; border-radius: 9999px; background: #6366f1; transition: width .15s linear; }
+  #tm-progress-container {
+    max-width: 24rem; margin: 0 auto .85rem; padding: .85rem 1rem; border: 1px solid #c7d2fe;
+    border-radius: 1rem; background: linear-gradient(120deg, #eef2ff, #ffffff);
+    box-shadow: 0 4px 14px -10px rgba(79,70,229,.45);
+  }
+  #tm-progress-container.is-locked {
+    border-color: #fde68a; background: linear-gradient(120deg, #fffbeb, #ffffff);
+  }
+  #tm-vote-progress .tm-prob-head { font-size: .84rem; font-weight: 700; color: #312e81; margin-bottom: .5rem; }
+  #tm-progress-container.is-locked #tm-vote-progress .tm-prob-head { color: #92400e; }
+  .tm-progress-track { height: .75rem; overflow: hidden; border-radius: 9999px; background: #cbd5e1; box-shadow: inset 0 1px 2px rgba(15,23,42,.08); }
+  .tm-progress-fill { height: 100%; width: 0; border-radius: 9999px; background: linear-gradient(90deg, #4f46e5, #10b981); transition: width .18s linear; }
+  #tm-progress-container.is-locked .tm-progress-fill { background: linear-gradient(90deg, #f59e0b, #d97706); }
+  .tm-camera-note { padding: .45rem .25rem 0 !important; border: 0 !important; background: transparent !important; color: #475569 !important; font-size: .78rem !important; text-align: center; font-weight: 500; }
+
+  /* ---------- Modais ---------- */
+  .anim-fade { animation: fadeIn .25s ease both; }
+  .anim-pop  { animation: pop .35s cubic-bezier(.2,.9,.3,1.2) both; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.88) translateY(12px); } to { opacity: 1; transform: none; } }
+  .feedback-turno {
+    display: inline-flex; align-items: center; gap: .45rem; padding: .4rem 1rem; border-radius: 9999px;
+    font-size: .85rem; font-weight: 700; letter-spacing: .02em;
+  }
+  .feedback-turno[data-turno="entrada"] { background: linear-gradient(135deg, #dbeafe, #d1fae5); color: #1e40af; box-shadow: inset 0 0 0 1px #93c5fd; }
+  .feedback-turno[data-turno="saida"]   { background: linear-gradient(135deg, #e0e7ff, #fef3c7); color: #3730a3; box-shadow: inset 0 0 0 1px #a5b4fc; }
+  .check-path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw .5s .2s ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .feedback-bar { transform-origin: left; animation: drain 3s linear forwards; }
+  @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  .shake { animation: shake .4s ease; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+
+<body class="min-h-screen bg-slate-50 text-slate-800 antialiased" data-turno="entrada">
+  <div class="decor" aria-hidden="true"></div>
+
+  <!-- Aviso discreto: localStorage indisponível -->
+  <div id="aviso-storage" class="hidden fixed top-3 left-1/2 z-30 -translate-x-1/2 max-w-[92vw] items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800 shadow ring-1 ring-amber-200" role="status">
+    <span aria-hidden="true">⚠️</span>
+    <span>Armazenamento local indisponível: os votos ficam apenas na memória e serão perdidos ao recarregar a página.</span>
+  </div>
+
+  <!-- Faixa de destaque do turno -->
+  <div class="turno-barra" aria-hidden="true"></div>
+
+  <!-- Cabeçalho -->
+  <header class="relative z-10 mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 pt-7 sm:px-8 sm:pt-8">
+    <div class="flex items-center gap-2.5 sm:gap-3">
+      <div class="logo-mark grid h-10 w-10 sm:h-11 sm:w-11 place-items-center rounded-2xl shrink-0">
+        <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-6 sm:w-6 text-white" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l8 13 8-13"/><path d="M9 6l3 5 3-5" opacity=".6"/></svg>
+      </div>
+      <div class="leading-tight">
+        <p class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">VittaTech</p>
+        <p class="marca-sub text-[11px] sm:text-xs font-semibold">Painel de Emoções Corporativo</p>
+      </div>
+    </div>
+    <span class="turno-chip" role="status"><i aria-hidden="true"></i><span id="header-turno-txt">Registrando entrada</span></span>
+  </header>
+
+  <main class="relative z-10 mx-auto max-w-7xl px-4 pb-12 pt-7 sm:px-8 sm:pt-8">
+
+    <!-- 1. Seletor de turno -->
+    <div class="flex justify-center">
+      <div id="turno-seletor" class="turno" data-turno="entrada" role="group" aria-label="Selecione o momento">
+        <span class="turno-ind" aria-hidden="true"></span>
+        <button type="button" class="turno-btn" data-turno="entrada" aria-pressed="true">👋 Estou Chegando</button>
+        <button type="button" class="turno-btn" data-turno="saida" aria-pressed="false">🏠 Estou Saindo</button>
+      </div>
+    </div>
+
+    <!-- 2. Título e subtítulo -->
+    <div class="mx-auto mt-8 sm:mt-10 max-w-3xl text-center">
+      <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl" style="text-wrap: balance">Como você está se sentindo neste momento?</h1>
+      <p class="mt-2.5 sm:mt-3 text-sm text-slate-500 sm:text-lg">Clique/toque no emoji ou use a câmera inteligente</p>
+    </div>
+
+    <!-- 3 e 4. Grade de cards com badges -->
+    <div id="emo-grid" class="emo-grid mt-8 sm:mt-10" aria-label="Emoções"></div>
+
+    <!-- 5. Reconhecimento facial -->
+    <section class="mt-12 sm:mt-14" aria-labelledby="ia-titulo">
+      <div class="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200">
+        <div class="grid md:grid-cols-2">
+          <div class="flex flex-col justify-center gap-4 bg-gradient-to-br from-indigo-50 via-white to-white p-6 sm:p-8">
+            <span class="inline-flex w-fit items-center gap-2 rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">✨ Inteligência Artificial</span>
+            <h2 id="ia-titulo" class="text-xl sm:text-2xl font-bold text-slate-900">Reconhecimento Facial IA</h2>
+            <p class="text-sm sm:text-base text-slate-600">Prefere não tocar na tela? Ative a câmera e deixe a IA identificar a sua expressão.</p>
+            <div>
+              <button id="btn-camera" type="button" class="inline-flex min-h-[3rem] items-center gap-2 rounded-full bg-indigo-600 px-6 py-3 font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-700 active:scale-95 focus-visible:outline focus-visible:outline-4 focus-visible:outline-indigo-300 disabled:opacity-60">
+                <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span id="btn-camera-text">Ativar Câmera</span>
+              </button>
+            </div>
+            <p id="camera-status" class="min-h-[1.25rem] text-sm text-slate-500" role="status"></p>
+          </div>
+          <div class="space-y-4 border-t border-slate-200 bg-slate-50 p-5 sm:p-8 md:border-l md:border-t-0">
+            <div id="tm-progress-container" class="hidden" aria-live="polite"></div>
+            <div id="webcam-container"></div>
+            <div id="label-container"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="relative z-10 mx-auto max-w-7xl space-y-4 px-4 pb-8 sm:px-8">
+    <!-- Seção Sobre o Projeto (requisito Etapa 4) -->
+    <section aria-labelledby="sobre-titulo" class="rounded-2xl bg-white/85 p-4 text-xs text-slate-600 shadow-sm ring-1 ring-slate-200/80 backdrop-blur-sm sm:p-5">
+      <div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+        <h2 id="sobre-titulo" class="font-bold text-slate-800">ℹ️ Sobre o Projeto</h2>
+        <span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">Orquestração Multi-IA: Claude · ChatGPT · Gemini</span>
+      </div>
+      <p class="mt-1.5 leading-relaxed text-slate-500">
+        Esta aplicação utiliza <strong>Visão Computacional</strong> (Google Teachable Machine + TensorFlow.js) para reconhecer expressões faciais em tempo real. Toda a análise é executada localmente no próprio navegador: <strong>nenhuma imagem ou vídeo é enviado ou armazenado</strong> em servidores externos.
+      </p>
+    </section>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+      <p>© VittaTech · Os votos são anônimos e não identificam colaboradores.</p>
+      <button id="btn-gestor" type="button" class="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-slate-500 transition hover:bg-white hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400">
+        <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        Painel do Gestor
+      </button>
+    </div>
+  </footer>
+
+  <!-- ============ Modal de feedback (após cada voto) ============ -->
+  <div id="feedback-modal" class="anim-fade hidden fixed inset-0 z-[60] items-center justify-center bg-slate-900/60 p-4 sm:p-6 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="feedback-msg" tabindex="-1">
+    <div class="anim-pop w-full max-w-md rounded-3xl bg-white px-6 pb-6 pt-9 sm:px-8 sm:pt-10 text-center shadow-2xl">
+      <div class="mx-auto mb-4 grid h-20 w-20 sm:h-24 sm:w-24 place-items-center rounded-full bg-emerald-100">
+        <svg viewBox="0 0 52 52" class="h-10 w-10 sm:h-12 sm:w-12 text-emerald-500" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="check-path" d="M14 27l8 8 16-17"/></svg>
+      </div>
+      <span id="feedback-turno" class="feedback-turno" data-turno="entrada"><span id="feedback-turno-icone" aria-hidden="true">👋</span><span id="feedback-turno-txt">Entrada registrada</span></span>
+      <p id="feedback-msg" class="mt-4 text-xl sm:text-2xl font-semibold leading-snug text-slate-800" aria-live="polite"></p>
+      <p class="mt-3 text-lg sm:text-xl font-bold text-slate-900">Obrigado!</p>
+      <div class="mt-6 sm:mt-7 h-1 overflow-hidden rounded-full bg-slate-100"><div id="feedback-bar" class="feedback-bar h-full rounded-full bg-emerald-500"></div></div>
+      <p class="mt-3 text-xs text-slate-400">Toque para fechar</p>
+    </div>
+  </div>
+
+  <!-- ============ Modal de PIN ============ -->
+  <div id="pin-modal" class="anim-fade hidden fixed inset-0 z-[55] items-center justify-center bg-slate-900/60 p-4 sm:p-6 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="pin-titulo">
+    <form id="pin-form" class="anim-pop w-full max-w-sm rounded-3xl bg-white p-6 sm:p-8 shadow-2xl" autocomplete="off">
+      <div class="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-indigo-100 text-indigo-600">
+        <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h2 id="pin-titulo" class="text-center text-xl font-bold text-slate-900">Acesso do Gestor</h2>
+      <p class="mt-1 text-center text-sm text-slate-500">Digite o PIN para abrir o painel administrativo.</p>
+      <input id="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN" placeholder="••••"
+             class="mt-5 w-full rounded-2xl border border-slate-300 px-4 py-3 text-center text-2xl font-semibold tracking-[0.6em] text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100">
+      <p id="pin-erro" class="mt-3 hidden text-center text-sm font-medium text-rose-600" role="alert">PIN incorreto. Tente novamente.</p>
+      <div class="mt-6 grid grid-cols-2 gap-3">
+        <button type="button" id="pin-cancelar" class="min-h-[3rem] rounded-full border border-slate-300 px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-95">Cancelar</button>
+        <button type="submit" class="min-h-[3rem] rounded-full bg-indigo-600 px-4 py-2.5 font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-700 active:scale-95">Entrar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ============ Modal de confirmação ============ -->
+  <div id="confirm-modal" class="anim-fade hidden fixed inset-0 z-[70] items-center justify-center bg-slate-900/60 p-4 sm:p-6 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-titulo" aria-describedby="confirm-texto">
+    <div class="anim-pop w-full max-w-sm rounded-3xl bg-white p-6 sm:p-8 text-center shadow-2xl">
+      <div class="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-rose-100 text-2xl" aria-hidden="true">🗑️</div>
+      <h2 id="confirm-titulo" class="text-xl font-bold text-slate-900"></h2>
+      <p id="confirm-texto" class="mt-2 text-sm text-slate-500"></p>
+      <div class="mt-6 grid grid-cols-2 gap-3">
+        <button type="button" id="confirm-nao" class="min-h-[3rem] rounded-full border border-slate-300 px-4 py-2.5 font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-95">Cancelar</button>
+        <button type="button" id="confirm-sim" class="min-h-[3rem] rounded-full bg-rose-600 px-4 py-2.5 font-semibold text-white shadow-lg shadow-rose-600/20 transition hover:bg-rose-700 active:scale-95"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 z-[80] max-w-[92vw] -translate-x-1/2 rounded-full bg-slate-900 px-5 py-3 text-sm font-medium text-white shadow-xl" role="status"></div>
+
+  <!-- ============ Dashboard Administrativo ============ -->
+  <section id="dashboard" class="hidden fixed inset-0 z-40 overflow-y-auto bg-slate-50" role="dialog" aria-modal="true" aria-labelledby="dash-titulo">
+    <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
+        <div>
+          <h2 id="dash-titulo" class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">Dashboard Administrativo</h2>
+          <p class="text-xs text-slate-500">Painel de Emoções Corporativo · VittaTech</p>
+        </div>
+        <button id="dash-fechar" type="button" class="min-h-[2.75rem] rounded-full bg-slate-900 px-4 sm:px-5 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 active:scale-95">Fechar painel</button>
+      </div>
+    </div>
+
+    <div class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div class="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-slate-200">
+          <p class="text-xs sm:text-sm font-medium text-slate-500">Total de votos</p>
+          <p id="kpi-total" class="mt-1 text-3xl sm:text-4xl font-extrabold tabular-nums text-slate-900">0</p>
+        </div>
+        <div class="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-slate-200">
+          <p class="text-xs sm:text-sm font-medium text-slate-500">👋 Entradas</p>
+          <p id="kpi-entrada" class="mt-1 text-2xl sm:text-3xl font-bold tabular-nums text-indigo-600">0</p>
+        </div>
+        <div class="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-slate-200">
+          <p class="text-xs sm:text-sm font-medium text-slate-500">🏠 Saídas</p>
+          <p id="kpi-saida" class="mt-1 text-2xl sm:text-3xl font-bold tabular-nums text-amber-600">0</p>
+        </div>
+        <div class="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-slate-200">
+          <p class="text-xs sm:text-sm font-medium text-slate-500">📷 Via câmera</p>
+          <p id="kpi-camera" class="mt-1 text-2xl sm:text-3xl font-bold tabular-nums text-slate-700">0</p>
+        </div>
+      </div>
+
+      <!-- Gráfico -->
+      <div class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
+        <h3 class="text-lg font-bold text-slate-900">Entrada vs. Saída por emoção</h3>
+        <p class="text-sm text-slate-500">Quantidade de votos em cada momento do dia.</p>
+        <div class="relative mt-4 h-72 sm:h-80">
+          <canvas id="grafico-canvas" aria-label="Gráfico de barras: votos de entrada e saída por emoção" role="img"></canvas>
+          <div id="grafico-vazio" class="pointer-events-none absolute inset-0 hidden items-center justify-center text-center text-sm text-slate-400">
+            <span class="rounded-full bg-white/90 px-4 py-2 shadow-sm ring-1 ring-slate-200">Nenhum voto registrado ainda.</span>
+          </div>
+          <div id="grafico-erro" class="absolute inset-0 hidden items-center justify-center text-center text-sm text-rose-600">
+            Não foi possível carregar o Chart.js (verifique a conexão com a internet).
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela de percentuais -->
+      <div class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
+        <h3 class="text-lg font-bold text-slate-900">Percentual por emoção</h3>
+        <p class="text-sm text-slate-500">Geral, Entrada e Saída. Cada coluna soma 100% dos votos do seu grupo.</p>
+        <div class="mt-4 overflow-x-auto">
+          <table class="w-full min-w-[640px] text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                <th scope="col" class="py-3 pr-4 font-semibold">Emoção</th>
+                <th scope="col" class="px-4 py-3 font-semibold">Geral</th>
+                <th scope="col" class="px-4 py-3 font-semibold">Entrada</th>
+                <th scope="col" class="py-3 pl-4 font-semibold">Saída</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-corpo" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Ações -->
+      <div class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
+        <h3 class="text-lg font-bold text-slate-900">Zerar contador por emoção</h3>
+        <p class="text-sm text-slate-500">Remove todos os votos da emoção escolhida (Entrada e Saída).</p>
+        <div id="zerar-lista" class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5"></div>
+
+        <hr class="my-6 border-slate-200">
+
+        <div class="flex flex-wrap gap-3">
+          <button id="btn-exportar" type="button" class="min-h-[3rem] rounded-full border border-emerald-200 bg-emerald-50 px-6 py-3 font-semibold text-emerald-700 transition hover:bg-emerald-100 active:scale-95">📥 Exportar CSV</button>
+          <button id="btn-simular" type="button" class="min-h-[3rem] rounded-full border border-indigo-200 bg-indigo-50 px-6 py-3 font-semibold text-indigo-700 transition hover:bg-indigo-100 active:scale-95">🎲 Gerar Dados Simulados</button>
+          <button id="btn-limpar" type="button" class="min-h-[3rem] rounded-full bg-rose-600 px-6 py-3 font-semibold text-white shadow-lg shadow-rose-600/20 transition hover:bg-rose-700 active:scale-95">Limpar Todos os Dados</button>
+        </div>
+        <p class="mt-3 text-xs text-slate-400">Os dados simulados são adicionados aos votos existentes (cerca de 80 votos dos últimos 7 dias).</p>
+      </div>
+    </div>
+  </section>
+
+<script>
+'use strict';
+
+/* =====================================================================
+ *  CONFIGURAÇÃO
+ * ===================================================================== */
+const STORAGE_KEY = 'vittatech.painelEmocoes.votos.v1';
+const PIN_GESTOR = '1234';
+const DURACAO_FEEDBACK_MS = 3000;
+const TURNOS = ['entrada', 'saida'];
+const ORIGENS = ['clique', 'camera'];
+
+const EMOCOES = {
+  motivado: { rotulo: 'Motivado / Produtivo', curto: 'Motivado',    emoji: '🚀', cor: '#6366f1', corSuave: '#eef2ff' },
+  feliz:    { rotulo: 'Feliz / Tranquilo',    curto: 'Feliz',       emoji: '😊', cor: '#10b981', corSuave: '#ecfdf5' },
+  neutro:   { rotulo: 'Neutro / Focado',      curto: 'Neutro',      emoji: '😐', cor: '#0ea5e9', corSuave: '#f0f9ff' },
+  cansado:  { rotulo: 'Cansado / Esgotado',   curto: 'Cansado',     emoji: '☕', cor: '#f59e0b', corSuave: '#fffbeb' },
+  pressao:  { rotulo: 'Sob Pressão',          curto: 'Sob Pressão', emoji: '🤯', cor: '#f43f5e', corSuave: '#fff1f2' }
+};
+const CHAVES = Object.keys(EMOCOES);
+
+const TURNO_ROTULO = { entrada: 'Entrada', saida: 'Saída' };
+const TURNO_ICONE  = { entrada: '👋',      saida: '🏠' };
+
+// 10 mensagens exclusivas: uma para cada emoção em cada turno
+const MENSAGENS = {
+  entrada: {
+    motivado: 'Que energia boa! Vamos fazer um dia incrível na VittaTech!',
+    feliz:    'Que bom começar o dia assim, de bem com a vida! Ótimo trabalho hoje!',
+    neutro:   'Foco e serenidade: um ótimo dia de trabalho na VittaTech!',
+    cansado:  'Vamos com calma hoje. Cuide de você, estamos juntos!',
+    pressao:  'Respire fundo: você não está sozinho. Conte com o time hoje!'
+  },
+  saida: {
+    motivado: 'Missão cumprida com energia! Descanse e até amanhã!',
+    feliz:    'Que bom sair com o coração leve! Bom descanso, até amanhã!',
+    neutro:   'Dia concluído com foco. Aproveite a sua noite, até amanhã!',
+    cansado:  'Você merece uma pausa de verdade. Bom descanso, até amanhã!',
+    pressao:  'Desligue um pouco e respire. Amanhã é um novo dia!'
+  }
+};
+const MENSAGEM_PADRAO = 'Registro realizado com sucesso!';
+
+const PESOS_SIMULACAO = {
+  entrada: { motivado: 30, feliz: 28, neutro: 22, cansado: 12, pressao: 8 },
+  saida:   { motivado: 12, feliz: 22, neutro: 22, cansado: 30, pressao: 14 }
+};
+
+/* =====================================================================
+ *  ESTADO
+ * ===================================================================== */
+let votos = [];
+let storageOk = true;
+let feedbackAtivo = false;
+let feedbackTimer = null;
+let toastTimer = null;
+let resolverConfirmacao = null;
+let grafico = null;
+
+const $ = (id) => document.getElementById(id);
+const mostrar = (el, display = 'flex') => { el.classList.remove('hidden'); el.classList.add(display); };
+const esconder = (el, display = 'flex') => { el.classList.add('hidden'); el.classList.remove(display); };
+const estaVisivel = (el) => !el.classList.contains('hidden');
+
+/* =====================================================================
+ *  PERSISTÊNCIA
+ * ===================================================================== */
+function votoValido(v) {
+  return !!v && typeof v === 'object'
+    && TURNOS.includes(v.turno)
+    && CHAVES.includes(v.emocao)
+    && ORIGENS.includes(v.origem)
+    && typeof v.horario === 'string' && !isNaN(Date.parse(v.horario));
+}
+
+function carregarVotos() {
+  let bruto = null;
+  try {
+    bruto = window.localStorage.getItem(STORAGE_KEY);
+    storageOk = true;
+  } catch (e) {
+    storageOk = false;
+    atualizarAvisoStorage();
+    return;
+  }
+  try {
+    const lista = bruto ? JSON.parse(bruto) : [];
+    votos = Array.isArray(lista) ? lista.filter(votoValido) : [];
+  } catch (e) {
+    votos = [];
+  }
+  atualizarAvisoStorage();
+}
+
+function salvarVotos() {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(votos));
+    storageOk = true;
+  } catch (e) {
+    storageOk = false;
+  }
+  atualizarAvisoStorage();
+  return storageOk;
+}
+
+function atualizarAvisoStorage() {
+  const aviso = $('aviso-storage');
+  if (!aviso) return;
+  if (storageOk) esconder(aviso); else mostrar(aviso);
+}
+
+/* =====================================================================
+ *  CONTAGENS
+ * ===================================================================== */
+function contar() {
+  const r = { geral: {}, entrada: {}, saida: {}, total: 0, totalEntrada: 0, totalSaida: 0, camera: 0, clique: 0 };
+  CHAVES.forEach((k) => { r.geral[k] = 0; r.entrada[k] = 0; r.saida[k] = 0; });
+  for (const v of votos) {
+    r.geral[v.emocao]++;
+    r[v.turno][v.emocao]++;
+    r.total++;
+    if (v.turno === 'entrada') r.totalEntrada++; else r.totalSaida++;
+    r[v.origem]++;
+  }
+  return r;
+}
+
+const fmtPct = (p) => p.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+
+/* =====================================================================
+ *  SELETOR DE TURNO
+ * ===================================================================== */
+function lerTurnoAtivo() {
+  const ativo = document.querySelector('#turno-seletor .turno-btn[aria-pressed="true"]');
+  const turno = ativo ? ativo.dataset.turno : 'entrada';
+  return TURNOS.includes(turno) ? turno : 'entrada';
+}
+
+function definirTurno(turno) {
+  if (!TURNOS.includes(turno)) return;
+  document.querySelectorAll('#turno-seletor .turno-btn').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.turno === turno));
+  });
+  $('turno-seletor').dataset.turno = turno;
+  document.body.dataset.turno = turno;
+  $('header-turno-txt').textContent = `Registrando ${TURNO_ROTULO[turno].toLowerCase()}`;
+}
+
+/* =====================================================================
+ *  CARDS E BADGES
+ * ===================================================================== */
+function renderizarCards() {
+  const grid = $('emo-grid');
+  grid.innerHTML = CHAVES.map((chave) => {
+    const e = EMOCOES[chave];
+    return `
+      <div class="emo-item">
+        <button type="button" class="emo-card" data-emocao="${chave}" style="--accent:${e.cor};--accent-soft:${e.corSuave}">
+          <span class="emo-badge" data-badge="${chave}">0</span>
+          <span class="emo-emoji-wrap" aria-hidden="true"><span class="emo-emoji">${e.emoji}</span></span>
+          <span class="emo-label">${e.rotulo}</span>
+        </button>
+      </div>`;
+  }).join('');
+
+  grid.addEventListener('click', (ev) => {
+    const card = ev.target.closest('.emo-card[data-emocao]');
+    if (card) registrarVoto(card.dataset.emocao, 'clique');
+  });
+}
+
+function atualizarBadges(chaveAnimada) {
+  const c = contar();
+  CHAVES.forEach((k) => {
+    const badge = document.querySelector(`[data-badge="${k}"]`);
+    const card = document.querySelector(`.emo-card[data-emocao="${k}"]`);
+    if (!badge || !card) return;
+    badge.textContent = c.geral[k];
+    card.setAttribute('aria-label', `${EMOCOES[k].rotulo}. ${c.geral[k]} ${c.geral[k] === 1 ? 'voto' : 'votos'}`);
+    if (k === chaveAnimada) {
+      badge.classList.remove('bump');
+      void badge.offsetWidth;
+      badge.classList.add('bump');
+    }
+  });
+}
+
+/* =====================================================================
+ *  FUNÇÃO ÚNICA DE VOTO (global)
+ * ===================================================================== */
+function registrarVoto(chave, origem) {
+  if (!EMOCOES[chave]) { console.warn('registrarVoto: emoção desconhecida:', chave); return false; }
+  if (!ORIGENS.includes(origem)) { console.warn("registrarVoto: origem deve ser 'clique' ou 'camera':", origem); return false; }
+  if (feedbackAtivo) return false;
+
+  const turno = lerTurnoAtivo();
+  const voto = { turno, emocao: chave, origem, horario: new Date().toISOString() };
+
+  votos.push(voto);
+  salvarVotos();
+  atualizarBadges(chave);
+  atualizarGrafico();
+  if (dashboardAberto()) atualizarPainelGestor();
+  mostrarFeedback(turno, chave);
+  return true;
+}
+
+/* =====================================================================
+ *  MODAL DE FEEDBACK
+ * ===================================================================== */
+function mostrarFeedback(turno, chave) {
+  const msgs = MENSAGENS[turno] || MENSAGENS.entrada;
+  $('feedback-msg').textContent = msgs[chave] || MENSAGEM_PADRAO;
+  $('feedback-turno').dataset.turno = turno;
+  $('feedback-turno-icone').textContent = TURNO_ICONE[turno];
+  $('feedback-turno-txt').textContent = `${TURNO_ROTULO[turno]} registrada`;
+  const modal = $('feedback-modal');
+  mostrar(modal);
+  feedbackAtivo = true;
+  modal.focus({ preventScroll: true });
+  clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(fecharFeedback, DURACAO_FEEDBACK_MS);
+}
+
+function fecharFeedback() {
+  clearTimeout(feedbackTimer);
+  feedbackAtivo = false;
+  esconder($('feedback-modal'));
+}
+
+/* =====================================================================
+ *  GRÁFICO (Chart.js)
+ * ===================================================================== */
+function inicializarGrafico() {
+  if (grafico) return;
+  if (typeof Chart === 'undefined') { mostrar($('grafico-erro')); return; }
+  esconder($('grafico-erro'));
+  try {
+    Chart.defaults.font.family = "'Inter', ui-sans-serif, system-ui, sans-serif";
+    Chart.defaults.color = '#64748b';
+    grafico = new Chart($('grafico-canvas'), {
+      type: 'bar',
+      data: {
+        labels: CHAVES.map((k) => [EMOCOES[k].emoji, EMOCOES[k].curto]),
+        datasets: [
+          { label: 'Entrada', data: CHAVES.map(() => 0), backgroundColor: '#6366f1', borderRadius: 8, maxBarThickness: 44 },
+          { label: 'Saída',   data: CHAVES.map(() => 0), backgroundColor: '#f59e0b', borderRadius: 8, maxBarThickness: 44 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 18 } },
+          tooltip: { padding: 10, cornerRadius: 10 }
+        },
+        scales: {
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } }
+        }
+      }
+    });
+  } catch (e) {
+    grafico = null;
+    mostrar($('grafico-erro'));
+  }
+}
+
+function atualizarGrafico() {
+  if (!grafico) return;
+  const c = contar();
+  grafico.data.datasets[0].data = CHAVES.map((k) => c.entrada[k]);
+  grafico.data.datasets[1].data = CHAVES.map((k) => c.saida[k]);
+  grafico.update();
+}
+
+/* =====================================================================
+ *  DASHBOARD DO GESTOR
+ * ===================================================================== */
+const dashboardAberto = () => estaVisivel($('dashboard'));
+
+function celulaPct(n, total, cor) {
+  const p = total ? (n / total) * 100 : 0;
+  return `
+    <td class="px-4 py-3 align-middle">
+      <div class="flex items-center gap-3">
+        <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full" style="width:${p}%;background:${cor}"></div></div>
+        <div class="w-24 text-right tabular-nums"><span class="font-semibold text-slate-800">${fmtPct(p)}</span> <span class="text-xs text-slate-400">(${n})</span></div>
+      </div>
+    </td>`;
+}
+
+function atualizarPainelGestor() {
+  const c = contar();
+
+  $('kpi-total').textContent = c.total;
+  $('kpi-entrada').textContent = c.totalEntrada;
+  $('kpi-saida').textContent = c.totalSaida;
+  $('kpi-camera').textContent = c.camera;
+
+  const linhas = CHAVES.map((k) => {
+    const e = EMOCOES[k];
+    return `
+      <tr>
+        <th scope="row" class="py-3 pr-4 text-left font-semibold text-slate-800">
+          <span class="mr-2 text-xl align-middle" aria-hidden="true">${e.emoji}</span><span class="align-middle">${e.rotulo}</span>
+        </th>
+        ${celulaPct(c.geral[k], c.total, e.cor)}
+        ${celulaPct(c.entrada[k], c.totalEntrada, e.cor)}
+        ${celulaPct(c.saida[k], c.totalSaida, e.cor)}
+      </tr>`;
+  }).join('');
+  const pctTotal = (t) => (t ? '100,0%' : '0,0%');
+  $('tabela-corpo').innerHTML = linhas + `
+      <tr class="bg-slate-50 font-semibold text-slate-800">
+        <th scope="row" class="rounded-l-xl py-3 pl-3 pr-4 text-left">Total</th>
+        <td class="px-4 py-3 text-right tabular-nums">${pctTotal(c.total)} <span class="text-xs font-normal text-slate-400">(${c.total})</span></td>
+        <td class="px-4 py-3 text-right tabular-nums">${pctTotal(c.totalEntrada)} <span class="text-xs font-normal text-slate-400">(${c.totalEntrada})</span></td>
+        <td class="rounded-r-xl px-4 py-3 text-right tabular-nums">${pctTotal(c.totalSaida)} <span class="text-xs font-normal text-slate-400">(${c.totalSaida})</span></td>
+      </tr>`;
+
+  CHAVES.forEach((k) => {
+    const btn = document.querySelector(`[data-zerar="${k}"]`);
+    if (!btn) return;
+    btn.querySelector('[data-zerar-n]').textContent = `${c.geral[k]} ${c.geral[k] === 1 ? 'voto' : 'votos'}`;
+    btn.disabled = c.geral[k] === 0;
+  });
+
+  if (c.total === 0 && grafico) mostrar($('grafico-vazio')); else esconder($('grafico-vazio'));
+}
+
+function montarBotoesZerar() {
+  const lista = $('zerar-lista');
+  lista.innerHTML = CHAVES.map((k) => {
+    const e = EMOCOES[k];
+    return `
+      <button type="button" data-zerar="${k}" class="flex min-h-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-2xl border border-rose-200 bg-white px-3 py-3 text-center text-sm font-semibold text-rose-700 transition hover:bg-rose-50 active:scale-95 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white">
+        <span><span aria-hidden="true">${e.emoji}</span> Zerar ${e.curto}</span>
+        <span data-zerar-n class="text-xs font-normal opacity-70">0 votos</span>
+      </button>`;
+  }).join('');
+  lista.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-zerar]');
+    if (btn && !btn.disabled) zerarEmocao(btn.dataset.zerar);
+  });
+}
+
+function abrirDashboard() {
+  mostrar($('dashboard'), 'block');
+  document.body.classList.add('overflow-hidden');
+  $('dashboard').scrollTop = 0;
+  inicializarGrafico();
+  atualizarPainelGestor();
+  atualizarGrafico();
+  if (grafico) grafico.resize();
+  $('dash-fechar').focus({ preventScroll: true });
+}
+
+function fecharDashboard() {
+  esconder($('dashboard'), 'block');
+  document.body.classList.remove('overflow-hidden');
+  $('btn-gestor').focus({ preventScroll: true });
+}
+
+function zerarEmocao(chave) {
+  if (!EMOCOES[chave]) return;
+  votos = votos.filter((v) => v.emocao !== chave);
+  salvarVotos();
+  atualizarBadges();
+  atualizarGrafico();
+  atualizarPainelGestor();
+  mostrarToast(`Contador de “${EMOCOES[chave].curto}” zerado.`);
+}
+
+function exportarCSV() {
+  if (!votos.length) {
+    mostrarToast('Não há votos registrados para exportar.');
+    return;
+  }
+  const cabecalho = 'Data_Hora;Turno;Emocao;Origem\n';
+  const linhas = votos.map((v) => {
+    const dataFmt = new Date(v.horario).toLocaleString('pt-BR');
+    const turnoFmt = TURNO_ROTULO[v.turno] || v.turno;
+    const emoFmt = EMOCOES[v.emocao] ? EMOCOES[v.emocao].rotulo : v.emocao;
+    const origemFmt = v.origem === 'camera' ? 'Câmera IA' : 'Toque/Clique';
+    return `"${dataFmt}";"${turnoFmt}";"${emoFmt}";"${origemFmt}"`;
+  }).join('\n');
+
+  const blob = new Blob(['\uFEFF' + cabecalho + linhas], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `vittatech-emocoes-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  mostrarToast('Relatório CSV exportado com sucesso!');
+}
+
+function sortearPonderado(pesos) {
+  const total = Object.values(pesos).reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (const [k, p] of Object.entries(pesos)) { r -= p; if (r <= 0) return k; }
+  return CHAVES[0];
+}
+
+function gerarDadosSimulados(qtd = 80) {
+  const novos = [];
+  for (let i = 0; i < qtd; i++) {
+    const turno = Math.random() < 0.5 ? 'entrada' : 'saida';
+    const emocao = sortearPonderado(PESOS_SIMULACAO[turno]);
+    const origem = Math.random() < 0.7 ? 'clique' : 'camera';
+    const d = new Date();
+    d.setDate(d.getDate() - Math.floor(Math.random() * 7));
+    const hora = turno === 'entrada' ? 7 + Math.floor(Math.random() * 3) : 16 + Math.floor(Math.random() * 3);
+    d.setHours(hora, Math.floor(Math.random() * 60), Math.floor(Math.random() * 60), 0);
+    if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1);
+    novos.push({ turno, emocao, origem, horario: d.toISOString() });
+  }
+  votos = votos.concat(novos).sort((a, b) => (a.horario < b.horario ? -1 : a.horario > b.horario ? 1 : 0));
+  salvarVotos();
+  atualizarBadges();
+  atualizarGrafico();
+  atualizarPainelGestor();
+  mostrarToast(`${qtd} votos simulados adicionados.`);
+}
+
+async function limparTodosOsDados() {
+  const ok = await confirmar({
+    titulo: 'Limpar todos os dados?',
+    texto: 'Todos os votos serão apagados permanentemente. Esta ação não pode ser desfeita.',
+    botao: 'Sim, limpar tudo'
+  });
+  if (!ok) return;
+  votos = [];
+  salvarVotos();
+  atualizarBadges();
+  atualizarGrafico();
+  atualizarPainelGestor();
+  mostrarToast('Todos os dados foram apagados.');
+}
+
+/* =====================================================================
+ *  PIN, CONFIRMAÇÃO E TOAST
+ * ===================================================================== */
+function abrirPin() {
+  $('pin-input').value = '';
+  esconder($('pin-erro'), 'block');
+  mostrar($('pin-modal'));
+  setTimeout(() => $('pin-input').focus(), 60);
+}
+function fecharPin() { esconder($('pin-modal')); }
+
+function confirmar({ titulo, texto, botao }) {
+  return new Promise((resolve) => {
+    $('confirm-titulo').textContent = titulo;
+    $('confirm-texto').textContent = texto;
+    $('confirm-sim').textContent = botao;
+    resolverConfirmacao = resolve;
+    mostrar($('confirm-modal'));
+    $('confirm-nao').focus();
+  });
+}
+function fecharConfirmacao(resposta) {
+  esconder($('confirm-modal'));
+  if (resolverConfirmacao) { const r = resolverConfirmacao; resolverConfirmacao = null; r(resposta); }
+}
+
+function mostrarToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  mostrar(t, 'block');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => esconder(t, 'block'), 2800);
+}
+
+/* =====================================================================
+ *  CÂMERA / TEACHABLE MACHINE (Pipeline otimizado sequencial)
+ * ===================================================================== */
+const TM_MODEL_URL = 'https://teachablemachine.withgoogle.com/models/W7-47l84E/';
+const TM_CONFIDENCE = 0.85;
+const TM_STABLE_MS = 2000;
+const TM_COOLDOWN_MS = 5000;
+const TM_EMPTY_REARM_MS = 1500;
+const TM_PREDICTION_DELAY_MS = 450;
+
+const TM_CLASS_TO_KEY = {
+  Motivado: 'motivado',
+  Feliz: 'feliz',
+  Neutro: 'neutro',
+  Cansado: 'cansado',
+  Pressao: 'pressao'
+};
+const TM_CLASS_NAMES = ['Motivado', 'Feliz', 'Neutro', 'Cansado', 'Pressao', 'Vazio'];
+
+let tmModel = null;
+let tmWebcam = null;
+let tmRunning = false;
+let tmLoading = false;
+let tmLoopToken = 0;
+let tmNextTimer = null;
+let tmCandidate = null;
+let tmCandidateSince = 0;
+let tmLastAutoVoteAt = 0;
+let tmLastVotedKey = null;
+let tmRearmed = true;
+let tmRearmMode = 'empty';
+let tmRearmKey = null;
+let tmEmptySince = 0;
+let tmAlternateSince = 0;
+let tmAlternateKey = null;
+
+function definirStatusCamera(msg, tipo = 'normal') {
+  const el = $('camera-status');
+  el.textContent = msg;
+  el.className = 'min-h-[1.25rem] text-sm ' +
+    (tipo === 'erro' ? 'text-rose-600 font-medium' :
+     tipo === 'sucesso' ? 'text-emerald-600 font-medium' : 'text-slate-500');
+}
+
+function definirTextoBotaoCamera(texto) {
+  const rotulo = $('btn-camera-text');
+  if (rotulo) rotulo.textContent = texto;
+}
+
+function resetarProgressoCamera() {
+  tmCandidate = null;
+  tmCandidateSince = 0;
+  tmAlternateKey = null;
+  tmAlternateSince = 0;
+  const box = $('tm-progress-container');
+  if (box) box.classList.remove('is-locked');
+  const progress = $('tm-vote-progress');
+  if (progress) {
+    progress.querySelector('.tm-progress-fill').style.width = '0%';
+    progress.querySelector('[data-progress-label]').textContent = 'Aguardando expressão estável…';
+    const time = progress.querySelector('[data-progress-time]');
+    if (time) time.textContent = '0,0s / 2,0s';
+  }
+}
+
+function montarInterfacePredicao() {
+  const progressContainer = $('tm-progress-container');
+  progressContainer.innerHTML = `
+    <div id="tm-vote-progress">
+      <div class="tm-prob-head">
+        <span data-progress-label>Aguardando expressão estável…</span>
+        <strong data-progress-time>0,0s / 2,0s</strong>
+      </div>
+      <div class="tm-progress-track"><div class="tm-progress-fill"></div></div>
+    </div>
+    <div id="tm-lock-message" class="tm-camera-note" aria-live="polite"></div>`;
+  progressContainer.classList.remove('hidden');
+
+  const container = $('label-container');
+  container.innerHTML = '<div id="tm-probabilities" class="grid gap-2"></div>';
+  const probs = $('tm-probabilities');
+  TM_CLASS_NAMES.forEach((nome, i) => {
+    const id = `tm-prob-${i}`;
+    const row = document.createElement('div');
+    row.className = 'tm-prob-row';
+    row.innerHTML = `
+      <div class="tm-prob-head"><span>${nome}</span><strong id="${id}-value">0,0%</strong></div>
+      <div class="tm-prob-track"><div id="${id}-fill" class="tm-prob-fill"></div></div>`;
+    probs.appendChild(row);
+  });
+}
+
+function atualizarBarrasPredicao(predictions) {
+  predictions.forEach((p) => {
+    const nome = String(p.className || '').trim();
+    const index = TM_CLASS_NAMES.findIndex(n => n.toLowerCase() === nome.toLowerCase());
+    if (index < 0) return;
+    const pct = Math.max(0, Math.min(1, Number(p.probability) || 0)) * 100;
+    $(`tm-prob-${index}-value`).textContent = pct.toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + '%';
+    $(`tm-prob-${index}-fill`).style.width = pct + '%';
+  });
+}
+
+function atualizarProgressoEstabilidade(now, chave) {
+  const box = $('tm-progress-container');
+  const progress = $('tm-vote-progress');
+  if (!progress) return;
+  if (box) box.classList.remove('is-locked');
+  const elapsed = tmCandidate === chave ? Math.min(TM_STABLE_MS, Math.max(0, now - tmCandidateSince)) : 0;
+  const pct = Math.min(100, (elapsed / TM_STABLE_MS) * 100);
+  progress.querySelector('.tm-progress-fill').style.width = pct + '%';
+  progress.querySelector('[data-progress-time]').textContent =
+    (elapsed / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 's / 2,0s';
+  progress.querySelector('[data-progress-label]').textContent =
+    chave ? `Expressão ${EMOCOES[chave].curto}: confirmando…` : 'Aguardando expressão estável…';
+}
+
+function atualizarEstadoTrava(now) {
+  const msg = $('tm-lock-message');
+  const box = $('tm-progress-container');
+  const progress = $('tm-vote-progress');
+  if (!msg || !tmLastAutoVoteAt) {
+    if (msg) msg.textContent = '';
+    if (box) box.classList.remove('is-locked');
+    return;
+  }
+  const restante = Math.max(0, TM_COOLDOWN_MS - (now - tmLastAutoVoteAt));
+  if (restante > 0) {
+    if (box) box.classList.add('is-locked');
+    if (progress) {
+      progress.querySelector('.tm-progress-fill').style.width = ((restante / TM_COOLDOWN_MS) * 100) + '%';
+      progress.querySelector('[data-progress-label]').textContent = 'Voto confirmado! Pausa de segurança…';
+      progress.querySelector('[data-progress-time]').textContent = '2,0s / 2,0s';
+    }
+    msg.textContent = `Voto registrado! Saia do quadro ou mude de expressão para votar de novo. Aguarde ${Math.ceil(restante / 1000)}s.`;
+  } else if (!tmRearmed) {
+    if (box) box.classList.add('is-locked');
+    if (progress) {
+      progress.querySelector('.tm-progress-fill').style.width = '100%';
+      progress.querySelector('[data-progress-label]').textContent = 'Aguardando sair do quadro ou mudar expressão…';
+      progress.querySelector('[data-progress-time]').textContent = '2,0s / 2,0s';
+    }
+    msg.textContent = 'Voto registrado! Saia do quadro ou mude de expressão para votar de novo.';
+  } else {
+    if (box) box.classList.remove('is-locked');
+    msg.textContent = '';
+  }
+}
+
+function processarTravaRepeticao(nomeClasse, probabilidade, now) {
+  if (nomeClasse.toLowerCase() === 'vazio') {
+    if (!tmEmptySince) tmEmptySince = now;
+    if (now - tmEmptySince >= TM_EMPTY_REARM_MS) {
+      tmRearmed = true;
+      tmRearmMode = 'empty';
+      tmRearmKey = null;
+      tmAlternateKey = null;
+      tmAlternateSince = 0;
+    }
+  } else {
+    tmEmptySince = 0;
+    const outraChave = TM_CLASS_TO_KEY[nomeClasse];
+    if (outraChave && outraChave !== tmLastVotedKey && probabilidade >= TM_CONFIDENCE) {
+      if (tmAlternateKey !== outraChave) {
+        tmAlternateKey = outraChave;
+        tmAlternateSince = now;
+      } else if (now - tmAlternateSince >= TM_STABLE_MS) {
+        tmRearmed = true;
+        tmRearmMode = 'alternate';
+        tmRearmKey = outraChave;
+      }
+    } else {
+      tmAlternateKey = null;
+      tmAlternateSince = 0;
+    }
+  }
+}
+
+async function cicloPredicaoSequencial(token) {
+  if (!tmRunning || token !== tmLoopToken || !tmWebcam) return;
+
+  try {
+    // Cede um quadro de pintura ao navegador antes da inferência para manter o vídeo fluido
+    if (typeof tf !== 'undefined' && tf.nextFrame) await tf.nextFrame();
+    if (!tmRunning || token !== tmLoopToken) return;
+
+    tmWebcam.update();
+    const predictions = await tmModel.predict(tmWebcam.canvas);
+    if (!tmRunning || token !== tmLoopToken) return;
+
+    atualizarBarrasPredicao(predictions);
+    const now = performance.now();
+    const lider = predictions.reduce((a, b) => b.probability > a.probability ? b : a);
+    const nomeLider = String(lider.className || '').trim();
+    const prob = Number(lider.probability) || 0;
+
+    processarTravaRepeticao(nomeLider, prob, now);
+
+    const cooldownOk = !tmLastAutoVoteAt || (now - tmLastAutoVoteAt >= TM_COOLDOWN_MS);
+    const chave = TM_CLASS_TO_KEY[nomeLider];
+    const podeVotar = !tmLastAutoVoteAt || (tmRearmed && (tmRearmMode === 'empty' || chave === tmRearmKey));
+
+    // Enquanto bloqueado, não acumula tempo no cronômetro de 2,0s
+    if (!cooldownOk || !podeVotar) {
+      tmCandidate = null;
+      tmCandidateSince = 0;
+      atualizarEstadoTrava(now);
+    } else {
+      atualizarEstadoTrava(now);
+      if (!chave || prob < TM_CONFIDENCE) {
+        resetarProgressoCamera();
+      } else {
+        if (tmCandidate !== chave) {
+          tmCandidate = chave;
+          tmCandidateSince = now;
+        }
+        atualizarProgressoEstabilidade(now, chave);
+
+        if (now - tmCandidateSince >= TM_STABLE_MS) {
+          const registrado = registrarVoto(chave, 'camera');
+          if (registrado) {
+            tmLastAutoVoteAt = now;
+            tmLastVotedKey = chave;
+            tmRearmed = false;
+            tmRearmMode = 'alternate';
+            tmRearmKey = null;
+            tmEmptySince = 0;
+            tmAlternateKey = null;
+            tmAlternateSince = 0;
+            tmCandidate = null;
+            tmCandidateSince = 0;
+            atualizarEstadoTrava(now);
+          }
+        }
+      }
+    }
+  } catch (erro) {
+    console.error('Erro na captura/predição da câmera:', erro);
+    definirStatusCamera('Erro ao analisar a imagem. Verifique a câmera e recarregue a página se o problema continuar.', 'erro');
+    pararCamera();
+    return;
+  }
+
+  // Agenda a próxima leitura apenas depois que a atual terminou (evita travar a CPU)
+  if (tmRunning && token === tmLoopToken) {
+    tmNextTimer = setTimeout(() => cicloPredicaoSequencial(token), TM_PREDICTION_DELAY_MS);
+  }
+}
+
+async function ativarCamera() {
+  if (tmRunning || tmLoading) {
+    pararCamera();
+    return;
+  }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    definirStatusCamera('Este navegador não oferece acesso à câmera. Abra a página em HTTPS ou em localhost.', 'erro');
+    return;
+  }
+  if (typeof tmImage === 'undefined') {
+    definirStatusCamera('Não foi possível carregar a biblioteca Teachable Machine. Verifique a conexão e recarregue a página.', 'erro');
+    return;
+  }
+
+  tmLoading = true;
+  const token = ++tmLoopToken;
+  $('btn-camera').disabled = true;
+  definirTextoBotaoCamera('Carregando…');
+  definirStatusCamera('Carregando modelo de reconhecimento…');
+  try {
+    if (!tmModel) {
+      tmModel = await tmImage.load(TM_MODEL_URL + 'model.json', TM_MODEL_URL + 'metadata.json');
+    }
+    if (token !== tmLoopToken) return;
+
+    // 224x224 com flip=true: tamanho e espelhamento exatos do modelo Teachable Machine
+    tmWebcam = new tmImage.Webcam(224, 224, true);
+    await tmWebcam.setup();
+    if (token !== tmLoopToken) {
+      tmWebcam.stop();
+      tmWebcam = null;
+      return;
+    }
+    await tmWebcam.play();
+    if (token !== tmLoopToken) {
+      tmWebcam.stop();
+      tmWebcam = null;
+      return;
+    }
+
+    $('webcam-container').innerHTML = '';
+    const video = tmWebcam.webcam;
+    if (!video) throw new Error('O elemento de vídeo nativo não foi criado pela biblioteca da webcam.');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('autoplay', '');
+    video.muted = true;
+    video.style.transform = 'scaleX(-1)';
+    $('webcam-container').appendChild(video);
+
+    montarInterfacePredicao();
+    tmRunning = true;
+    tmEmptySince = 0;
+    resetarProgressoCamera();
+    atualizarEstadoTrava(performance.now());
+    definirTextoBotaoCamera('Desativar Câmera');
+    definirStatusCamera('Câmera ativa. Posicione o rosto no quadro para registrar sua expressão.', 'sucesso');
+
+    cicloPredicaoSequencial(token);
+  } catch (erro) {
+    console.error('Falha ao iniciar a câmera/modelo:', erro);
+    pararCamera();
+    const nome = erro && (erro.name || erro.message) || '';
+    if (/NotAllowedError|PermissionDeniedError|SecurityError/i.test(nome)) {
+      definirStatusCamera('Permissão da câmera negada. Autorize o acesso à câmera nas configurações do navegador e tente novamente.', 'erro');
+    } else if (/NotFoundError|DevicesNotFoundError/i.test(nome)) {
+      definirStatusCamera('Nenhuma câmera foi encontrada neste dispositivo.', 'erro');
+    } else {
+      definirStatusCamera('Não foi possível iniciar a câmera ou carregar o modelo. Confira a conexão, a URL do modelo e a permissão de câmera.', 'erro');
+    }
+  } finally {
+    tmLoading = false;
+    $('btn-camera').disabled = false;
+    if (!tmRunning) definirTextoBotaoCamera('Ativar Câmera');
+  }
+}
+
+function pararCamera() {
+  tmRunning = false;
+  tmLoopToken++;
+  if (tmNextTimer !== null) {
+    clearTimeout(tmNextTimer);
+    tmNextTimer = null;
+  }
+  if (tmWebcam) {
+    try {
+      if (typeof tmWebcam.stop === 'function') tmWebcam.stop();
+      const video = tmWebcam.webcam;
+      if (video && video.srcObject && video.srcObject.getTracks) {
+        video.srcObject.getTracks().forEach(track => track.stop());
+      }
+    } catch (erro) {
+      console.warn('Não foi possível encerrar a webcam normalmente:', erro);
+    }
+    tmWebcam = null;
+  }
+  $('webcam-container').innerHTML = '';
+  $('label-container').innerHTML = '';
+  $('tm-progress-container').innerHTML = '';
+  $('tm-progress-container').classList.add('hidden');
+  definirTextoBotaoCamera('Ativar Câmera');
+  if (!tmLoading) definirStatusCamera('Câmera desativada.');
+  resetarProgressoCamera();
+}
+
+/* =====================================================================
+ *  INICIALIZAÇÃO
+ * ===================================================================== */
+function renderizarTudo() {
+  atualizarBadges();
+  atualizarGrafico();
+  if (dashboardAberto()) atualizarPainelGestor();
+}
+
+function iniciar() {
+  carregarVotos();
+  renderizarCards();
+  montarBotoesZerar();
+  atualizarBadges();
+
+  $('turno-seletor').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.turno-btn');
+    if (btn) definirTurno(btn.dataset.turno);
+  });
+
+  $('feedback-modal').addEventListener('click', fecharFeedback);
+  $('feedback-modal').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fecharFeedback(); }
+  });
+
+  $('btn-camera').addEventListener('click', ativarCamera);
+  window.addEventListener('pagehide', pararCamera);
+
+  $('btn-gestor').addEventListener('click', abrirPin);
+  $('pin-cancelar').addEventListener('click', fecharPin);
+  $('pin-input').addEventListener('input', (ev) => {
+    ev.target.value = ev.target.value.replace(/\D/g, '');
+    esconder($('pin-erro'), 'block');
+  });
+  $('pin-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if ($('pin-input').value === PIN_GESTOR) {
+      fecharPin();
+      abrirDashboard();
+    } else {
+      const erro = $('pin-erro');
+      mostrar(erro, 'block');
+      $('pin-input').value = '';
+      $('pin-input').classList.remove('shake');
+      void $('pin-input').offsetWidth;
+      $('pin-input').classList.add('shake');
+      $('pin-input').focus();
+    }
+  });
+  $('dash-fechar').addEventListener('click', fecharDashboard);
+  $('btn-exportar').addEventListener('click', exportarCSV);
+  $('btn-simular').addEventListener('click', () => gerarDadosSimulados(80));
+  $('btn-limpar').addEventListener('click', limparTodosOsDados);
+  $('confirm-nao').addEventListener('click', () => fecharConfirmacao(false));
+  $('confirm-sim').addEventListener('click', () => fecharConfirmacao(true));
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (estaVisivel($('confirm-modal'))) return fecharConfirmacao(false);
+    if (estaVisivel($('pin-modal'))) return fecharPin();
+    if (feedbackAtivo) return fecharFeedback();
+    if (dashboardAberto()) fecharDashboard();
+  });
+
+  window.addEventListener('storage', (ev) => {
+    if (ev.key !== STORAGE_KEY) return;
+    carregarVotos();
+    renderizarTudo();
+  });
+}
+
+iniciar();
+</script>
+<noscript>Este painel precisa de JavaScript para funcionar.</noscript>
+</body>
+</html>
